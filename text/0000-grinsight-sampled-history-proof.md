@@ -10,11 +10,16 @@
 [summary]: #summary
 
 GrinSight is a light verifying Grin wallet. It can start from a header *S* (a "starting point") instead of
-validating every header from genesis. A **GSHP1** file is a non-interactive proof that the history before *S*
-carries the cumulative difficulty it claims. The verifier lays out the claimed work of all headers below *S*
-on one line, draws m = 420 points on that line from a hash, and asks the proof to open, for every point, the
-header that covers it, together with the headers the difficulty rule reads before it and an inclusion path in
-the header MMR that *S* commits to.
+validating every header from genesis. A **GSHP1** file gives the light client a way to sample the cumulative
+difficulty claimed for the history before *S*. The proof builder uses the full header history before *S*, or
+an index built from it, to construct a Merkle-sum tree of the claimed work.
+
+The light client receives the work root and 420 sample answers. It derives the sample coordinates from the
+seed inputs in the proof. For each coordinate, a path in the work tree gives the interval covered by the
+opened header. The client checks that the coordinate falls in that interval, checks the header's proof of
+work and difficulty using the supplied short run, and verifies the sampled header's inclusion in the Grin
+header MMR committed to by *S*. It performs these checks without downloading the full history. The wallet's
+decision to trust a starting point is separate, as described in [C5](#c5-wallet-labelling-and-acceptance-of-imported-points).
 
 This RFC documents the verifier exactly as it is implemented in GrinSight 0.4.8 (source tree at commit
 `fc5add0`), the security model and every assumption it rests on, and what a passing proof does and does not
@@ -74,15 +79,29 @@ The expected outcome is:
 
 ### The idea in one picture
 
-Line up every header from height 1 to the header before *S*. Give each header a stretch of the line as long as
-the difficulty it met. The whole line is as long as the total work the history claims. Throw 420 darts at the
-line, at places taken from a hash nobody can predict before the proof is fixed. For every dart, the proof must
-show the header whose stretch it hit, with a valid proof of work for that difficulty, with the headers before
-it that the difficulty rule needs, and with a Merkle path showing that the header is in the header MMR that
-*S* commits to.
+The line represents the work intervals that the **proof builder** commits to. Each header from height 1 to
+the header before *S* gets an interval whose length is its increase in cumulative difficulty. Here is a
+three-header example with one sample point.
 
-If a large part of the claimed work is made up, some dart will almost surely land on it, and the proof cannot
-answer for that dart.
+```text
+Proof builder   h1 adds 4     h2 adds 2    h3 adds 5
+                [0, 4)        [4, 6)      [6, 11)
+                                              ^
+                                             x = 7
+
+Light client    x = 7, opened header h3, predecessor, and work-tree path
+                Left subtree sum = 6, h3 adds 5
+                Check 6 <= 7 < 11
+```
+
+The client adds the sums of the sibling subtrees to the left of the opened leaf as it walks the supplied
+path. The path also has to reproduce the work root in the proof. The client repeats the interval check for
+all 420 sample points. The proof supplies the short header run needed to check PoW and difficulty, and a
+separate inclusion path to the Grin header MMR.
+
+The work root is one of the seed inputs. For a fixed commitment, sampling is uniform over the claimed
+work in the hash model, subject to the small reduction bias in [§5](#5-seed-and-points). A prover that can
+vary the root can try other seeds, as discussed under [Grinding](#85-grinding-and-the-work-root-in-the-seed).
 
 ### What a passing proof tells you
 
@@ -189,13 +208,15 @@ leaf_node = ( H("GrinSight work leaf v1" | height | hash | work), sum = work )
 join(l, r) = ( H("GrinSight work node v1" | l.hash | l.sum | r.hash | r.sum), sum = l.sum + r.sum )
 ```
 
-Levels are built bottom-up; a node left without a pair is carried up unchanged. The root is
-ρ = (top hash, top sum, number of leaves). A path from a leaf lists the sibling node (hash and sum) at every
-level where there is one; walking it yields both the root and the work of all leaves to the left of the leaf,
-which is where the leaf's stretch of the line begins (`sample::begins_at`).
+The proof builder constructs the levels bottom-up. A node left without a pair is carried up unchanged.
+The root is ρ = (top hash, top sum, number of leaves). The builder locates the sampled leaves and includes
+their paths in the file. A path from a leaf lists the sibling node (hash and sum) at each level that has one.
+Walking it lets the verifier recompute both the root and the sum of the work to the left of the leaf.
+That sum is the start of the leaf's interval (`sample::begins_at`). The path length is logarithmic in the
+number of leaves.
 
-This tree is **not** a consensus object. Grin headers commit to a hash-only header MMR; nothing in a header
-commits to ρ.
+The proof carries ρ as a commitment supplied by the prover. Grin consensus separately commits to the
+hash-only header MMR in each header's `prev_root`.
 
 ### 5. Seed and points
 
@@ -576,7 +597,8 @@ rebuilt then. C3 adds data to the format.
 - **FlyClient with consensus commitments.** FlyClient's variable-difficulty MMR stores aggregate difficulty and
   time in every node, committed by every header, and Zcash added such a commitment in ZIP 221
   (`hashChainHistoryRoot`, with total work per subtree). For Grin this would mean a consensus change to the
-  header MMR. GSHP1 instead keeps a separate, uncommitted work tree, which is the root cause of R1.
+  header MMR. GSHP1 carries a separate work root supplied by the prover. That root can be varied when trying
+  seeds, as described in R1.
 - **Header proofs served by nodes.** [grin#3963] proposes serving header-MMR proofs from a node's Foreign API,
   and [grin#3909] a FlyClient library. Both still need a stated sampling model; this RFC's model applies to them.
 - **Superblock (NIPoPoW-style) counting.** The project's local analysis found a conditional bound for a
