@@ -103,20 +103,22 @@ A Grin header hash covers only the proof of work; the other header fields are bo
 
 ### 5. Extension
 
-A single program, with a single image ID, runs in two modes:
+The proof is built by two programs:
 
-- **Root:** validates headers from genesis.
-- **Extend:** takes a previous receipt, its context, and the headers h<sub>H+1</sub>…h<sub>H'</sub>. It does the following:
-  1. reads its own image ID `self_id` as input;
-  2. verifies the previous receipt inside the zkVM against `self_id`;
-  3. checks that the previous journal carries `self_id` and the pinned genesis endpoint;
-  4. opens the previous context against its commitment;
-  5. validates the new headers by §2;
-  6. commits a journal with `image_id = self_id` and the new endpoint.
+- **Leaf program** (`history_batch`). It takes a starting state and up to 1 024 consecutive headers, checks every header by §2, and commits the start state and the end state. A state is the 112-byte endpoint of §3.
+- **Recursive program** (`history_join`). Its image ID is the one clients pin. It joins two neighbouring ranges:
+  1. it reads its own image ID `self_id` as input;
+  2. each of its two children is either a leaf receipt or a receipt of the recursive program itself;
+  3. a leaf is verified inside the zkVM against the leaf image ID, which is compiled into the recursive program;
+  4. a branch is verified inside the zkVM against `self_id`, and its journal must carry `self_id`;
+  5. the end state of the left child must equal the start state of the right child, and each child must cover at least one header;
+  6. it commits a journal with `image_id = self_id`, the start state of the left child and the end state of the right child.
 
-**Soundness.** A verifier accepts a receipt only if it verifies against the pinned ID *and* its journal carries that same ID. By induction, every link back to the root receipt was produced by the pinned program. This also avoids the circularity of a program embedding its own ID.
+**Extending a proof** is one more join: the existing receipt is the left child, and the new headers, proven as leaves, are the right child. Nothing before the old endpoint is proven again.
 
-Long ranges may be proven as segments and joined. Each segment must start exactly where the previous one ends: same endpoint, same context commitment. Verifiers see only the final `Succinct` receipt. Its size and check time do not depend on *H* or on how many times the receipt was extended.
+**Soundness.** A verifier accepts a receipt only if it verifies against the pinned ID *and* its journal carries that same ID (§6, check 3). So the journal was produced by the pinned recursive program. That program accepted its branch children only against the ID it committed, which is again the pinned ID. By induction, every branch in the tree was produced by the pinned program, and every leaf by the leaf program compiled into it. The verifier also checks that the start state is the pinned genesis endpoint (§6, check 4). This avoids the circularity of a program embedding its own ID.
+
+Verifiers see only the final `Succinct` receipt. Its size and check time do not depend on *H* or on how many times the receipt was extended.
 
 ### 6. Verification
 
@@ -170,9 +172,9 @@ There are no prover-chosen parameters and no sampling. The only failure probabil
 ### 9. Deliverables
 
 1. This RFC.
-2. **Header verification program:**
+2. **Header verification programs** (leaf and recursive):
    - source;
-   - pinned toolchain and reproducible image ID;
+   - pinned toolchain and reproducible image IDs of both programs (the IDs also depend on the paths of the dependencies, which the build must fix);
    - test vectors across every era boundary and at height 826 560, with one negative test per rule.
 3. **Prover:** a CLI for root, segment, join and extension.
 4. **Standalone verifier:** a Rust crate and CLI implementing §6, with no wallet dependency and fuzz tests.
@@ -185,7 +187,8 @@ These figures come from the GrinSight 0.5.2 reference implementation:
 |---|---|
 | Current Mainnet endpoint | height 4 134 220 |
 | Receipt | 250 318 B, SHA-256 `5ddc808e…f8f1c7dc` |
-| Image ID | `8a6b7979…7c277cf7` |
+| Image ID (recursive program, pinned by clients) | `8a6b7979…7c277cf7` |
+| Image ID (leaf program) | `0cd51b0b…03755639` |
 | Verification | ~20 ms for the receipt, ~28 ms with the context, on one desktop core; ~30 MB peak memory |
 | Root receipt (from genesis, in segments) | 27 h on 20 RTX 5090 + 10 Nvidia L4 |
 | Extension, about 6 months of headers | ~$350 of GPU time (estimate) |
