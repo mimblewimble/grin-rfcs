@@ -1,7 +1,7 @@
 - Title: `zk-header-history-proof`
 - Authors: [DanilaBear](https://github.com/DanilaGrinRus)
 - Start date: 2026-11-28 (rewritten 2026-12-08)
-- RFC PR: [mimblewimble/grin-rfcs#0000](https://github.com/mimblewimble/grin-rfcs/pull/0000)
+- RFC PR: [mimblewimble/grin-rfcs#96](https://github.com/mimblewimble/grin-rfcs/pull/96)
 - Supersedes: [mimblewimble/grin-rfcs#95](https://github.com/mimblewimble/grin-rfcs/pull/95) (sampled proof, GSHP1)
 - Tracking issue: [Edit if merged with link to tracking github issue]
 
