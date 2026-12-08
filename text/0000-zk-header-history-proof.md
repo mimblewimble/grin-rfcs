@@ -99,6 +99,8 @@ context_commitment = BLAKE2b-256("GRIN history checkpoint v1" | canonical(E)
 
 Context fields outside the commitment are not trusted.
 
+A Grin header hash covers only the proof of work; the other header fields are bound to it by the PoW itself. A verifier MUST therefore check the proof of work of every context header above genesis. Otherwise the fields of older context headers that are not in the commitment (MMR roots and sizes, kernel offset) can be changed without breaking the hash chain, and the same endpoint would have many byte-different point files.
+
 ### 5. Extension
 
 A single program, with a single image ID, runs in two modes:
@@ -132,7 +134,7 @@ A verifier refuses the receipt at the first check that fails:
 
 After that the client:
 
-- rebuilds the verifier state at *E* from the context and checks that it matches the endpoint and the commitment;
+- rebuilds the verifier state at *E* from the context, checks the PoW of every context header, and checks that the state matches the endpoint and the commitment;
 - validates every later header by §2, plus the future-time limit against the device clock;
 - **accepts no tip whose chain does not contain *E*.**
 
@@ -184,7 +186,7 @@ These figures come from the GrinSight 0.5.2 reference implementation:
 | Current Mainnet endpoint | height 4 134 220 |
 | Receipt | 250 318 B, SHA-256 `5ddc808e…f8f1c7dc` |
 | Image ID | `8a6b7979…7c277cf7` |
-| Verification | ~20 ms on one desktop core, ~30 MB peak memory |
+| Verification | ~20 ms for the receipt, ~28 ms with the context, on one desktop core; ~30 MB peak memory |
 | Root receipt (from genesis, in segments) | 27 h on 20 RTX 5090 + 10 Nvidia L4 |
 | Extension, about 6 months of headers | ~$350 of GPU time (estimate) |
 | Empty profile to public tip | 510 s |
