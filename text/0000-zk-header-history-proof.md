@@ -160,6 +160,16 @@ The depth matters for clients that also download the state (PIBD). The state arc
 
 Clients never need a prover online. An old receipt only means more headers to download after *E* (about 0.6 MB per day). New receipts can be published by anyone: an extension needs no trust in its author (§5).
 
+### 6.4 Publishing a point (informative)
+
+A receipt with its context, a *point*, is meant to be built into a wallet release and used for about a year. Anyone may make one. Before it is published or built in, it passes the same three checks, whoever made it:
+
+1. the standalone verifier (§9) accepts it, receipt and context;
+2. at least three Mainnet peers, found independently, follow a chain that contains *E*: asked for the headers after *E*, they return headers that link to it;
+3. *E* is at least 5 100 blocks below the tip of those peers (§6.1).
+
+The point is published with its SHA-256, height, header hash and the log of the checks. The SHA-256 names the file only: two honest provers of the same height may produce different bytes, so a point is named by its endpoint. A wallet repeats check 2 on its own peers (§6). These checks do not catch an error in the program itself (A2); that needs review and test vectors (U1). The reference implementation is `generators/check-point.sh` in [GSZKR](https://github.com/DanilaGrinRus/GSZKR).
+
 ### 7. Not covered
 
 - **Freshness.** Peers' work decides the best tip, as for any client.
@@ -261,7 +271,7 @@ FlyClient (Bünz et al., IEEE S&P 2020), NIPoPoW, ZIP 221, and zkVM-based light 
 
 - **U1.** Independent review of the program, above all at era boundaries and in the extension logic, including the vendored code it is built from.
 - **U2.** Pin the exact RISC Zero release in the build of the programs (3.1 today) and check its security level again on every upgrade.
-- **U3.** Who publishes extensions, and how often. Distribution needs no trust, but a schedule needs an owner.
+- **U3.** Who publishes extensions, and how often. Distribution needs no trust and §6.4 gives the checks before publishing, but a schedule needs an owner.
 - **U4.** Phone measurements on A55- and A53-only devices.
 - **U5.** Testnet receipts.
 - **U6.** Rule upgrades. A hard fork that changes the header rules, or a new RISC Zero release, gives the programs a new image ID. §5 joins a branch child only if it carries the same ID, so a new program cannot extend an old receipt and would have to prove again from genesis. That is avoided if the new recursive program also accepts receipts of a fixed list of predecessor IDs as its left child. A release with a soundness bug is never on that list: its receipts are replaced by proving again. The design of that list is open.
