@@ -218,7 +218,7 @@ These figures come from the GrinSight 0.5.2 reference implementation and the GSZ
 | Verification | ~20 ms for the receipt, ~28 ms with the context, on one desktop core; ~30 MB peak memory |
 | Root receipt (from genesis, in segments) | 27 h on 20 RTX 5090 + 10 Nvidia L4; about $400 of rented GPU time (*estimate*) |
 | Extension speed | ~1.5 s per header on one RTX 4070, measured on short runs: ~36 min per day of blocks |
-| Extension, about 6 months of headers | ~110 GPU-hours on one RTX 4070, from the speed above; about $350 (*estimate*) |
+| Extension, about 6 months | headers: ~110 GPU-hours on one RTX 4070, from the speed above. With the kernel receipt (future work, 1.7–1.9 s per kernel measured on short runs) another ~120–220 GPU-hours. About $350 for both, with margin (*estimate*) |
 | Empty profile to public tip | 510 s |
 
 Phone timings are not measured yet.
