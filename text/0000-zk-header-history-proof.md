@@ -168,7 +168,7 @@ A receipt with its context, a *point*, is meant to be built into a wallet releas
 2. at least three Mainnet peers, found independently, follow a chain that contains *E*: asked for the headers after *E*, they return headers that link to it;
 3. *E* is at least 5 100 blocks below the tip of those peers (§6.1).
 
-The point is published with its SHA-256, height, header hash and the log of the checks. The SHA-256 names the file only: two honest provers of the same height may produce different bytes, so a point is named by its endpoint. A wallet repeats check 2 on its own peers (§6). These checks do not catch an error in the program itself (A2); that needs review and test vectors (U1). The reference implementation is `generators/check-point.sh` in [GSZKR](https://github.com/DanilaGrinRus/GSZKR).
+The point is published with its SHA-256, height, header hash and the log of the checks. The SHA-256 names the file only: two honest provers of the same height may produce different bytes, so a point is named by its endpoint. A wallet SHOULD repeat check 2 on its own peers (§6). These checks do not catch an error in the program itself (A2); that needs review and test vectors (U1). The reference implementation is `generators/check-point.sh` in [GSZKR](https://github.com/DanilaGrinRus/GSZKR).
 
 ### 7. Not covered
 
