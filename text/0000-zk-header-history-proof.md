@@ -191,6 +191,14 @@ No assumption depends on discrete logarithms. The STARK is hash-based, and Grin'
 | Hard fork that changes the header rules | a new program and image ID (U6) |
 | Quantum computer | does not affect the receipt (see the assumptions) |
 | Modified wallet build | out of scope: reproducible builds and signed releases |
+| Soundness bug in the zkVM | A1. The programs pin a fixed RISC Zero release. On an advisory, clients stop accepting receipts of the affected release, and the history is proven again with a fixed one; an affected release is never a predecessor in the sense of U6. Such bugs have happened: CVE-2025-52484 (a missing constraint in the rv32im circuit, risc0-zkvm 2.0.0–2.0.2) and CVE-2025-61588 (memory safety of `sys_read` in the guest, fixed in 3.0.3). The reference programs use risc0-zkvm 3.1.0 and risc0-zkvm-platform 2.2.3 |
+| The program's rules drift from the nodes' (a fix or a new release of grin-core) | A2. The program follows grin-core's header rules and is checked against them with the test vectors at every node release; a change needs a new program and image ID (U6) |
+| Compromised dependency or compiler of the programs | A3 shows only that the binary matches the source. Cargo.lock, the vendored crates and the guest compiler are pinned; the vendored code, grin-core included, is part of the review (U1) |
+| Wrong or manipulated device clock | as for a full node: it affects only the future-time check after *E* and any check of the height against the clock |
+| Receipt of an old or revoked program | only image IDs on the client's list are accepted; affected ones are removed from it (U6) |
+| Peers report another header at the height of *E* | a warning to the user; peers never change *E* |
+| Flood of receipts from the network | size limit (check 1) and a rate limit; a client may also accept no receipts from the network |
+| Majority of the hash power | as for any node; deep reorganisations: §6.2 |
 | All peers hostile (eclipse) | not prevented, as for any light client; use peers of several operators. A check of the tip height against the height expected from the clock limits a weak attacker (not specified here) |
 
 There are no prover-chosen parameters and no sampling. The only failure probability is the soundness error of the proof system.
@@ -251,12 +259,12 @@ FlyClient (Bünz et al., IEEE S&P 2020), NIPoPoW, ZIP 221, and zkVM-based light 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **U1.** Independent review of the program, above all at era boundaries and in the extension logic.
+- **U1.** Independent review of the program, above all at era boundaries and in the extension logic, including the vendored code it is built from.
 - **U2.** Pin the exact RISC Zero release in the build of the programs (3.1 today) and check its security level again on every upgrade.
 - **U3.** Who publishes extensions, and how often. Distribution needs no trust, but a schedule needs an owner.
 - **U4.** Phone measurements on A55- and A53-only devices.
 - **U5.** Testnet receipts.
-- **U6.** Rule upgrades. A hard fork that changes the header rules, or a new RISC Zero release, gives the programs a new image ID. §5 joins a branch child only if it carries the same ID, so a new program cannot extend an old receipt and would have to prove again from genesis. That is avoided if the new recursive program also accepts receipts of a fixed list of predecessor IDs as its left child. The design of that list is open.
+- **U6.** Rule upgrades. A hard fork that changes the header rules, or a new RISC Zero release, gives the programs a new image ID. §5 joins a branch child only if it carries the same ID, so a new program cannot extend an old receipt and would have to prove again from genesis. That is avoided if the new recursive program also accepts receipts of a fixed list of predecessor IDs as its left child. A release with a soundness bug is never on that list: its receipts are replaced by proving again. The design of that list is open.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
