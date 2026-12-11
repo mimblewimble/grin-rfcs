@@ -1,6 +1,6 @@
 - Title: `zk-header-history-proof`
 - Authors: [DanilaBear](https://github.com/DanilaGrinRus)
-- Start date: 2026-11-28 (rewritten 2026-12-08)
+- Start date: 2026-11-28 (rewritten 2026-12-08, updated 2026-12-11)
 - RFC PR: [mimblewimble/grin-rfcs#96](https://github.com/mimblewimble/grin-rfcs/pull/96)
 - Supersedes: [mimblewimble/grin-rfcs#95](https://github.com/mimblewimble/grin-rfcs/pull/95) (sampled proof, GSHP1)
 - Tracking issue: [Edit if merged with link to tracking github issue]
@@ -140,22 +140,43 @@ After that the client:
 - validates every later header by §2, plus the future-time limit against the device clock;
 - **accepts no tip whose chain does not contain *E*.**
 
-A newer receipt from any source may replace the current one once it passes the same checks. A candidate with less work, or with equal work and a different hash, is refused.
+Before it relies on *E*, the client SHOULD ask several peers of different operators for the header at height *H* and compare its hash with `header_hash`. A mismatch is reported to the user.
+
+A newer receipt from any source may replace the current one only if it passes the same checks, has more work, **and its endpoint *E*′ is on the chain the client has already validated**: the client's own header at the height of *E*′ has the hash of *E*′. A candidate that is not on that chain is refused, whatever its work. Without this rule a peer could hand over a valid receipt of a short side branch that leaves the chain just below the old *E* and carries slightly more work than it; tip gating would then hold the client on that branch. A client MAY also accept no receipts from the network at all and take *E* only from its release.
+
+### 6.1 Choice of *E*
+
+*E* is fixed when a receipt is published and SHOULD be at least 5 100 blocks below the public tip at that moment. It is deliberately not the PIBD horizon: the horizon moves every 12 hours, and an *E* that had to follow it would need a prover online.
+
+The depth matters for clients that also download the state (PIBD). The state archive is taken at a multiple of 720 that is at least 2 880 blocks below the tip, so it can lie up to 3 599 blocks below it. *E* must not be above the archive, or the client would receive state at a height for which it has no validated header. Below the archive the client also needs the coinbase maturity window of 1 440 blocks. 3 600 + 1 440 = 5 040, rounded up to 5 100. The same depth makes a reorganisation below *E* impractical (§6.2).
+
+### 6.2 Reorganisations
+
+- **Above *E*.** Nothing special: the headers after *E* are validated by §2, and the branch with more work becomes the tip, as in any node. The receipt takes no part.
+- **Below the oldest header a client keeps.** A client that prunes old headers cannot follow such a reorganisation. It MUST NOT switch silently; it syncs again from *E*. This is the same limit as the horizon of a pruned full node.
+- **Below *E*.** The chain through *E* is no longer the heaviest. The receipt stays a valid proof, but of a chain that lost. Honest peers have no headers that continue *E*, so tip gating stops the client, which reports it. The fix is a new receipt. With *E* at least 5 100 blocks deep, this needs a reorganisation that would also break every pruned node in the network.
+
+### 6.3 No online prover
+
+Clients never need a prover online. An old receipt only means more headers to download after *E* (about 0.6 MB per day). New receipts can be published by anyone: an extension needs no trust in its author (§5).
 
 ### 7. Not covered
 
 - **Freshness.** Peers' work decides the best tip, as for any client.
 - **State:** bodies, kernels, range proofs, UTXO set.
 - **The future-time limit.** It concerns when a header was received and cannot be proven later. Before *E* only strictly increasing timestamps are checked.
+- **Wallet restore.** It uses the UTXO set from the state archive, not this receipt. Outputs spent before the archive cannot be recovered, as with any pruned node.
 
 ### 8. Threat model
 
 **Assumptions:**
 
-- **A1.** RISC Zero succinct receipts and in-zkVM verification are sound ([version and security level to be filled in]). There is no trusted setup, and dev mode is off.
+- **A1.** RISC Zero succinct receipts and in-zkVM verification are sound. The reference implementation uses RISC Zero 3.1. RISC Zero's [security model](https://dev.risczero.com/api/security-model) gives 96 bits of conjectured security for the RISC-V prover and 99 for the recursion prover, in the random oracle model under the Toy Problem conjecture. There is no trusted setup, and dev mode is off.
 - **A2.** The published program implements §2 exactly.
 - **A3.** The pinned image ID can be reproduced from the published source.
 - **A4.** BLAKE2b-256 is collision resistant.
+
+No assumption depends on discrete logarithms. The STARK is hash-based, and Grin's proof of work and BLAKE2b are not affected by known quantum attacks, so a quantum computer does not let anyone forge a receipt.
 
 | Adversary | Defence |
 |---|---|
@@ -165,7 +186,12 @@ A newer receipt from any source may replace the current one once it passes the s
 | Peers serve a heavier chain without *E* | tip gating |
 | Peers serve invalid headers after *E* | local validation |
 | Receipt swapped in transit | checks 3–9 |
-| All peers hostile (eclipse) | not prevented, as for any light client; use peers of several operators |
+| Peer offers a valid receipt of a side branch with more work than the current *E* | a new receipt replaces the current one only if *E*′ is on the validated chain (§6) |
+| Reorganisation below *E* | the client stops and reports it; a new receipt is needed; *E* is at least 5 100 blocks deep (§6.1, §6.2) |
+| Hard fork that changes the header rules | a new program and image ID (U6) |
+| Quantum computer | does not affect the receipt (see the assumptions) |
+| Modified wallet build | out of scope: reproducible builds and signed releases |
+| All peers hostile (eclipse) | not prevented, as for any light client; use peers of several operators. A check of the tip height against the height expected from the clock limits a weak attacker (not specified here) |
 
 There are no prover-chosen parameters and no sampling. The only failure probability is the soundness error of the proof system.
 
@@ -181,7 +207,7 @@ There are no prover-chosen parameters and no sampling. The only failure probabil
 
 ### 10. Measurements
 
-These figures come from the GrinSight 0.5.2 reference implementation:
+These figures come from the GrinSight 0.5.2 reference implementation and the GSZKR prover. Rows marked *estimate* are rough figures by the author, given for orientation only; costs depend on GPU rental prices.
 
 | | |
 |---|---|
@@ -190,8 +216,9 @@ These figures come from the GrinSight 0.5.2 reference implementation:
 | Image ID (recursive program, pinned by clients) | `8a6b7979…7c277cf7` |
 | Image ID (leaf program) | `0cd51b0b…03755639` |
 | Verification | ~20 ms for the receipt, ~28 ms with the context, on one desktop core; ~30 MB peak memory |
-| Root receipt (from genesis, in segments) | 27 h on 20 RTX 5090 + 10 Nvidia L4 |
-| Extension, about 6 months of headers | ~$350 of GPU time (estimate) |
+| Root receipt (from genesis, in segments) | 27 h on 20 RTX 5090 + 10 Nvidia L4; about $400 of rented GPU time (*estimate*) |
+| Extension speed | ~1.5 s per header on one RTX 4070, measured on short runs: ~36 min per day of blocks |
+| Extension, about 6 months of headers | ~110 GPU-hours on one RTX 4070, from the speed above; about $350 (*estimate*) |
 | Empty profile to public tip | 510 s |
 
 Phone timings are not measured yet.
@@ -225,15 +252,17 @@ FlyClient (Bünz et al., IEEE S&P 2020), NIPoPoW, ZIP 221, and zkVM-based light 
 [unresolved-questions]: #unresolved-questions
 
 - **U1.** Independent review of the program, above all at era boundaries and in the extension logic.
-- **U2.** The exact RISC Zero version and its security level.
+- **U2.** Pin the exact RISC Zero release in the build of the programs (3.1 today) and check its security level again on every upgrade.
 - **U3.** Who publishes extensions, and how often. Distribution needs no trust, but a schedule needs an owner.
 - **U4.** Phone measurements on A55- and A53-only devices.
 - **U5.** Testnet receipts.
+- **U6.** Rule upgrades. A hard fork that changes the header rules, or a new RISC Zero release, gives the programs a new image ID. §5 joins a branch child only if it carries the same ID, so a new program cannot extend an old receipt and would have to prove again from genesis. That is avoided if the new recursive program also accepts receipts of a fixed list of predecessor IDs as its left child. The design of that list is open.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-- Proving the kernel sum and UTXO commitments at *E*.
+- **Kernel receipt.** A second proof, from the first kernel to *E*: every kernel signature is valid, and the kernel MMR root and the sum of excesses match *E*. Experimental tools exist in [GSZKR](https://github.com/DanilaGrinRus/GSZKR) (`generators/`); there is no Mainnet receipt yet.
+- **Range proofs are not planned.** A proof of every unspent output's range proof is possible, and experimental tools exist, but it is costly, and any future change of Grin's commitment scheme, such as a post-quantum migration, would replace those outputs. A client restoring a wallet downloads the unspent outputs anyway (about 300 MB at the end of 2026).
 - Nodes serving the latest receipt.
 - Adoption by other wallets, explorers and exchanges through the standalone verifier.
 
